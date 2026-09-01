@@ -1,5 +1,6 @@
 from __future__ import annotations
 from pydantic import BaseModel, Field, field_validator
+from dataclasses import dataclass
 from enum import StrEnum
 
 
@@ -8,6 +9,16 @@ class ZoneType(StrEnum):
     blocked = "blocked"
     restricted = "restricted"
     priority = "priority"
+
+
+@dataclass
+class OptHub:#dégager les blocked
+    name: str
+    zone: ZoneType
+    connections: list[tuple[OptHub, dict[int, int]]]#dégager les blocked
+    states: dict[int, int]
+    start: bool
+    end: bool
 
 
 class Hub(BaseModel):
