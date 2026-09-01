@@ -1,0 +1,10 @@
+[project]
+name = "Fly-in"
+version = "1.0.0"
+authors = [
+    {name="ayteyssi"}
+]
+requires-python = ">=3.13"
+dependencies = [
+    "pydantic>=2.13.0"
+]
