@@ -1,6 +1,6 @@
 from .engine import Engine
 from .parsing import ParsingError
-from sys import argv
+from sys import argv# à enlever hein
 
 
 def main() -> None:
@@ -21,7 +21,8 @@ def main() -> None:
     except ValueError as e:
         print(e)
     else:
-        print(engine.drones)
+        print(engine.connections)
+        engine.start_app()
 
 
 if __name__ == "__main__":

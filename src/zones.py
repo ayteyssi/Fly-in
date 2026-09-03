@@ -12,13 +12,27 @@ class ZoneType(StrEnum):
 
 
 @dataclass
-class OptHub:#dégager les blocked
+class Container:
+    max_capacity: int
+    states: list[int]
+
+
+@dataclass
+class OptHub:
+    """
+    connections --> next hub | states | capacity
+    """
     name: str
     zone: ZoneType
-    connections: list[tuple[OptHub, dict[int, int]]]#dégager les blocked
-    states: dict[int, int]
+    connections: list[tuple[OptHub, Container]]
+    states: Container
     start: bool
     end: bool
+
+
+class Connection(BaseModel):
+    connected: tuple[str, str]
+    max_link_capacity: int = Field(default=1, gt=0)
 
 
 class Hub(BaseModel):
@@ -30,7 +44,6 @@ class Hub(BaseModel):
     zone: ZoneType = ZoneType.normal
     color: None | str = None
     max_drones: int = Field(default=1, gt=0)
-    connections: list[tuple[Hub, int]] = list()
     start: bool = False
     end: bool = False
 

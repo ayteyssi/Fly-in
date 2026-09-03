@@ -1,4 +1,4 @@
-from .zones import Hub
+from .zones import Hub, Connection
 from .parsing import Parser
 from .renderer import VisualizerWindow
 
@@ -6,6 +6,10 @@ from .renderer import VisualizerWindow
 class Engine:
     def __init__(self, path: str) -> None:
         with open(path) as file:
-            self.drones: int = Parser.set_drones(file)
-            self.map: list[Hub] = Parser.build_map(file)
-        #add le visualizer
+            self.drones, seen_line = Parser.set_drones(file)
+            self.hubs: list[Hub]
+            self.connections: list[Connection]
+            self.hubs, self.connections = Parser.build_map(file, seen_line)
+
+    def start_app(self) -> None:
+        ...

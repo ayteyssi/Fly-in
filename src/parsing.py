@@ -1,4 +1,4 @@
-from .zones import Hub
+from .zones import Hub, Connection
 from typing import TextIO
 from enum import StrEnum
 from pydantic import ValidationError
@@ -44,7 +44,7 @@ class ParsingError(Exception):
 
 class Parser:
     @staticmethod
-    def set_drones(file: TextIO) -> int:
+    def set_drones(file: TextIO) -> tuple[int, int]:
         for i, line in enumerate(file):
             line = line.rstrip()
             if not line.startswith("#") and len(line) != 0:
@@ -64,7 +64,7 @@ class Parser:
                     if drone_nb < 1:
                         raise ParsingError("Drone number must be > 0",
                                            i, LineFormat.nb_drones)
-                    return drone_nb
+                    return drone_nb, i + 1
                 except ValueError:
                     raise ParsingError("Drone number must be an integer",
                                        i, LineFormat.nb_drones)
@@ -76,10 +76,12 @@ class Parser:
     """
 
     @staticmethod
-    def build_map(file: TextIO) -> list[Hub]:
+    def build_map(file: TextIO, seen_line: int
+                  ) -> tuple[list[Hub], list[Connection]]:
         coordinates: set[tuple[int, int]] = set()
         names: set[str] = set()
-        map: list[Hub] = list()
+        hubs: list[Hub] = list()
+        connections: list[Connection] = list()
         start = False
         end = False
 
@@ -106,20 +108,31 @@ class Parser:
             names.add(args["name"])
             coordinates.add(args["coordinates"])
 
-            if start is True:
-                args["start"] = True
-            elif end is True:
-                args["end"] = True
-
             metadatas = get_metadatas(' '.join(line[4:]))
             for key in metadatas.keys():
                 if key not in ["color", "zone", "max_drones"]:
                     raise ParsingError("Bad format for metadatas, unknown"
                                        f" metadata \"{key}\"",
                                        i, MetadataFormat.hub)
+
+            if "zone" in metadatas.keys() and metadatas["zone"] == "blocked":
+                blocked = True
+            else:
+                blocked = False
+            if start is True:
+                args["start"] = True
+                if blocked is True:
+                    raise ParsingError("The start zone cannot be blocked",
+                                       i, LineFormat.start_hub)
+            elif end is True:
+                args["end"] = True
+                if blocked is True:
+                    raise ParsingError("The end zone cannot be blocked",
+                                       i, LineFormat.end_hub)
+
             args.update(metadatas)
             try:
-                map.append(Hub(**args))
+                hubs.append(Hub(**args))
             except ValidationError as e:
                 match e.errors()[0]["loc"][0]:
                     case "name":
@@ -135,26 +148,29 @@ class Parser:
                                            i, MetadataFormat.hub)
 
         def parse_connection(line: list[str]) -> None:
-            hubs = line[1].split('-')
-            if hubs[0] not in names:
-                raise ParsingError(f"Unknown hub {hubs[0]}",
+            connected = line[1].split('-')
+            if connected[0] not in names:
+                raise ParsingError(f"Unknown hub {connected[0]}",
                                    i, LineFormat.connection)
-            if hubs[1] not in names:
-                raise ParsingError(f"Unknown hub {hubs[1]}",
+            if connected[1] not in names:
+                raise ParsingError(f"Unknown hub {connected[1]}",
                                    i, LineFormat.connection)
-            if hubs[0] == hubs[1]:
+            if connected[0] == connected[1]:
                 raise ParsingError("Cannot connect a hub with itself",
                                    i, LineFormat.connection)
 
-            for hub in map:
-                if hub.name == hubs[0]:
+            for hub in hubs:
+                if hub.name == connected[0]:
                     hub1 = hub
-                if hub.name == hubs[1]:
+                if hub.name == connected[1]:
                     hub2 = hub
 
-            if hub2 in [h[0] for h in hub1.connections]:
-                raise ParsingError("This connection has already been created",
-                                   i, LineFormat.connection)
+            for connection in connections:
+                if (hub1 in connection.connected
+                        and hub2 in connection.connected):
+                    raise ParsingError("This connection has already been"
+                                       " created",
+                                       i, LineFormat.connection)
 
             capacity = 1
             if len(line) > 2:
@@ -177,8 +193,11 @@ class Parser:
                                        " an integer > 0",
                                        i, MetadataFormat.connection)
 
-            hub1.connections.append((hub2, capacity))
-            hub2.connections.append((hub1, capacity))
+            new_connection = {
+                "connected": (hub1.name, hub2.name),
+                "max_link_capacity": capacity
+            }
+            connections.append(Connection(**new_connection))
 
         def get_metadatas(metadatas: str) -> dict[str, str]:
             if len(metadatas) == 0:
@@ -202,8 +221,10 @@ class Parser:
             return result
 
         for i, line in enumerate(file):
+            i += seen_line + 1
+            line = line.split("#")[0]
             line = line.rstrip()
-            if not line.startswith("#") and len(line) != 0:
+            if len(line) != 0:
                 line = line.split()
 
                 if line[0] in ["hub:", "start_hub:", "end_hub:"]:
@@ -241,4 +262,4 @@ class Parser:
             raise ValueError("ERROR: There must be a start hub")
         if end is False:
             raise ValueError("ERROR: There must be a end hub")
-        return map
+        return hubs, connections

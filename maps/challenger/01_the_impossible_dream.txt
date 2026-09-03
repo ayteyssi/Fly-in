@@ -54,7 +54,7 @@ hub: false_hope2 11 0 [zone=priority color=gold max_drones=2]
 hub: false_hope3 12 0 [zone=priority color=gold max_drones=1]
 
 # More dead ends disguised as good paths
-hub: priority_trap1 10 1 [zone=priority color=gold]
+hub: priority_trap1 10 1 [zone=priority color=gold] # comm
 hub: priority_trap2 11 1 [zone=priority color=gold]
 hub: priority_dead 12 1 [color=black]
 
