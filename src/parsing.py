@@ -36,7 +36,7 @@ class ParsingError(Exception):
     def __init__(self,
                  msg: str,
                  line: int,
-                 expected_format: LineFormat | MetadataFormat) -> None:
+                 expected_format: LineFormat | MetadataFormat | None) -> None:
         self.msg = msg
         self.line = line
         self.expected_format = expected_format
@@ -63,7 +63,7 @@ class Parser:
                     drone_nb = int(line[1])
                     if drone_nb < 1:
                         raise ParsingError("Drone number must be > 0",
-                                           i, LineFormat.nb_drones)
+                                           i, None)
                     return drone_nb, i + 1
                 except ValueError:
                     raise ParsingError("Drone number must be an integer",
@@ -99,12 +99,12 @@ class Parser:
                                    i, format)
 
             if args["name"] in names:
-                raise ParsingError("Hub names must be different",
+                raise ParsingError("Another hub already use that name",
                                    i, format)
             if args["coordinates"] in coordinates:
                 raise ParsingError("There can't be multiple hub at the same"
                                    " coordinates",
-                                   i, format)
+                                   i, None)
             names.add(args["name"])
             coordinates.add(args["coordinates"])
 
@@ -123,12 +123,12 @@ class Parser:
                 args["start"] = True
                 if blocked is True:
                     raise ParsingError("The start zone cannot be blocked",
-                                       i, LineFormat.start_hub)
+                                       i, None)
             elif end is True:
                 args["end"] = True
                 if blocked is True:
                     raise ParsingError("The end zone cannot be blocked",
-                                       i, LineFormat.end_hub)
+                                       i, None)
 
             args.update(metadatas)
             try:
@@ -145,16 +145,16 @@ class Parser:
                     case "max_drones":
                         raise ParsingError("max_drones should be an integer"
                                            " > 0",
-                                           i, MetadataFormat.hub)
+                                           i, None)
 
         def parse_connection(line: list[str]) -> None:
             connected = line[1].split('-')
             if connected[0] not in names:
                 raise ParsingError(f"Unknown hub {connected[0]}",
-                                   i, LineFormat.connection)
+                                   i, None)
             if connected[1] not in names:
                 raise ParsingError(f"Unknown hub {connected[1]}",
-                                   i, LineFormat.connection)
+                                   i, None)
             if connected[0] == connected[1]:
                 raise ParsingError("Cannot connect a hub with itself",
                                    i, LineFormat.connection)
@@ -170,7 +170,7 @@ class Parser:
                         and hub2 in connection.connected):
                     raise ParsingError("This connection has already been"
                                        " created",
-                                       i, LineFormat.connection)
+                                       i, None)
 
             capacity = 1
             if len(line) > 2:
@@ -191,7 +191,7 @@ class Parser:
                 except ValueError:
                     raise ParsingError("max_link_capacity should be"
                                        " an integer > 0",
-                                       i, MetadataFormat.connection)
+                                       i, None)
 
             new_connection = {
                 "connected": (hub1.name, hub2.name),
@@ -216,7 +216,7 @@ class Parser:
                 if metadata[0] in result.keys():
                     raise ParsingError("Bad format for metadatas, "
                                        f"{metadata[0]} has been set 2 times",
-                                       i, MetadataFormat.hub)
+                                       i, None)
                 result[metadata[0]] = metadata[1]
             return result
 
@@ -254,8 +254,7 @@ class Parser:
                                            i, LineFormat.connection)
                     parse_connection(line)
                 else:
-                    print(line)
-                    raise ParsingError("Bad format",
+                    raise ParsingError("Bad format, unknown line type",
                                        i, LineFormat.start)
 
         if start is False:

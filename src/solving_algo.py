@@ -60,6 +60,9 @@ class Solver:
             hub2.connections.append((hub1, new_container))
 
     def solve_map(self) -> list[str]:
+        if self.drones == 0:
+            return list()
+
         movements: list[str] = list()
         turn_count = 0
 
@@ -84,7 +87,7 @@ class Solver:
                 current_turn = int(current_turn) + 1
             current_turn += 1
 
-            while True:# détermine le nombre de tours pour franchir la connexion + aller au hub
+            while True:
                 while current_turn >= turn_count:
                     add_turn()
 
@@ -105,7 +108,7 @@ class Solver:
                 current_turn -= 0.01
             return current_turn
 
-        def find_best_path() -> list[str]:#add une str vide de + pour les restricted
+        def find_best_path() -> list[str]:
             """returns a list of hubs name which is the path to follow"""
 
             visited: set[str] = set()
@@ -144,7 +147,6 @@ class Solver:
                 path.append(current.name)
 
             path.reverse()
-            print("path:", path)
             return path
 
         def apply_path(path: list[str]) -> list[str]:
@@ -163,21 +165,19 @@ class Solver:
                         for _ in range(hub.cost - current.cost - 1):
                             output.append("")
 
-                        if hub.zone == "restricted":
+                        if hub.name in self.restricted:
                             hub.states.states[hub.cost] -= 1
-                            connection.states[hub.cost + 1] -= 1
+                            connection.states[hub.cost - 1] -= 1
                             output.append(hub.name)
-                            output.append("")
                         else:
                             hub.states.states[hub.cost] -= 1
                             connection.states[hub.cost] -= 1
                             output.append(hub.name)
                         current = hub
 
-            print("output:", output)
             return output
 
-        for drone in range(1, self.drones + 1):#cas 0 drones ?
+        for drone in range(1, self.drones + 1):
             path = apply_path(find_best_path())
 
             last_hub = self.start.name
@@ -185,8 +185,8 @@ class Solver:
                 if next_hub:
 
                     if next_hub in self.restricted:
-                        movements[i] += f"D{drone}-{last_hub}-{next_hub} "
-                        movements[i + 1] += f"D{drone}-{next_hub} "
+                        movements[i - 1] += f"D{drone}-{last_hub}-{next_hub} "
+                        movements[i] += f"D{drone}-{next_hub} "
                     else:
                         movements[i] += f"D{drone}-{next_hub} "
                     last_hub = next_hub
@@ -195,4 +195,4 @@ class Solver:
 
         for i in range(len(movements)):
             movements[i] = movements[i].rstrip()
-        return movements
+        return movements[:-1]
