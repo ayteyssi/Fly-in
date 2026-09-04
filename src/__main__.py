@@ -21,7 +21,7 @@ def main() -> None:
     except ValueError as e:
         print(e)
     else:
-        print(engine.connections)
+        # print(engine.connections)
         engine.start_app()
 
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 from pydantic import BaseModel, Field, field_validator
 from dataclasses import dataclass
 from enum import StrEnum
+from math import inf
 
 
 class ZoneType(StrEnum):
@@ -28,6 +29,7 @@ class OptHub:
     states: Container
     start: bool
     end: bool
+    cost: int | float = inf
 
 
 class Connection(BaseModel):

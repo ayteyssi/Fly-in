@@ -1,24 +1,31 @@
 from .zones import Hub, Connection, OptHub, Container
+from math import inf
 
 
 class Solver:
 
     def __init__(self,
+                 drones: int,
                  hubs: list[Hub],
                  connections: list[Connection]) -> None:
+        self.drones = drones
         self.build_map(hubs, connections)
 
     def build_map(self,
                   hubs: list[Hub],
                   connections: list[Connection]) -> None:
         self.map: list[OptHub] = list()
-        self.containers: list[Container]
-        deleted: list[str] = list()
+        self.containers: list[Container] = list()
+        self.restricted: set[str] = set()
+        deleted: set[str] = set()
 
         for hub in hubs:
             if hub.zone == "blocked":
-                deleted.append(hub.name)
+                deleted.add(hub.name)
             else:
+                if hub.zone == "restricted":
+                    self.restricted.add(hub.name)
+
                 new_container = Container(hub.max_drones,
                                           list())
                 new_hub = OptHub(hub.name,
@@ -29,20 +36,19 @@ class Solver:
                                  hub.end)
                 self.map.append(new_hub)
                 self.containers.append(new_container)
+                if hub.start is True:
+                    new_hub.cost = 0
+                    self.start = new_hub
 
         for connection in connections:
 
-            def skip_connection() -> bool:
-                for hub in deleted:
-                    if hub in connection.connected:
-                        return True
-                return False
-
-            if skip_connection() is True:
+            if (connection.connected[0] in deleted
+                    or connection.connected[1] in deleted):
                 continue
 
             new_container = Container(connection.max_link_capacity,
                                       list())
+            self.containers.append(new_container)
 
             for opthub in self.map:
                 if opthub.name == connection.connected[0]:
@@ -54,4 +60,139 @@ class Solver:
             hub2.connections.append((hub1, new_container))
 
     def solve_map(self) -> list[str]:
-        ...
+        movements: list[str] = list()
+        turn_count = 0
+
+        def add_turn() -> None:
+            nonlocal turn_count
+            for container in self.containers:
+                container.states.append(container.max_capacity)
+            movements.append("")
+            turn_count += 1
+
+        def reset_costs() -> None:
+            for hub in self.map:
+                if hub.start is False:
+                    hub.cost = inf
+
+        def calculate_cost(current_hub: OptHub,
+                           connection: Container,
+                           next_hub: OptHub) -> int | float:
+
+            current_turn = current_hub.cost
+            if isinstance(current_turn, float):
+                current_turn = int(current_turn) + 1
+            current_turn += 1
+
+            while True:# détermine le nombre de tours pour franchir la connexion + aller au hub
+                while current_turn >= turn_count:
+                    add_turn()
+
+                if connection.states[current_turn] > 0:
+                    if next_hub.zone == "restricted":
+                        if current_turn + 1 >= turn_count:
+                            add_turn()
+                        if next_hub.states.states[current_turn + 1] > 0:
+                            current_turn += 1
+                            break
+                    else:
+                        if next_hub.states.states[current_turn] > 0:
+                            break
+
+                current_turn += 1
+
+            if next_hub.zone == "priority":
+                current_turn -= 0.01
+            return current_turn
+
+        def find_best_path() -> list[str]:#add une str vide de + pour les restricted
+            """returns a list of hubs name which is the path to follow"""
+
+            visited: set[str] = set()
+            to_visit: list[OptHub] = [self.start]
+            while True:
+                cheapest = 0
+                for i, hub in enumerate(to_visit[1:]):
+                    if hub.cost < to_visit[cheapest].cost:
+                        cheapest = i
+
+                current = to_visit.pop(cheapest)
+                for hub, connection in current.connections:
+
+                    if hub.name not in visited:
+                        if hub.cost == inf:
+                            to_visit.append(hub)
+                        actual_cost = calculate_cost(current, connection, hub)
+                        if actual_cost < hub.cost:
+                            hub.cost = actual_cost
+
+                visited.add(current.name)
+                if current.end is True:
+                    break
+
+            path: list[str] = [current.name]
+            while current.cost != 0:
+                available_hubs = [connection[0]
+                                  for connection in current.connections]
+
+                next_hub = available_hubs[0]
+                for hub in available_hubs[1:]:
+                    if hub.cost < next_hub.cost:
+                        next_hub = hub
+
+                current = next_hub
+                path.append(current.name)
+
+            path.reverse()
+            print("path:", path)
+            return path
+
+        def apply_path(path: list[str]) -> list[str]:
+            output: list[str] = [self.start.name]
+
+            current = self.start
+            if isinstance(current.cost, float):
+                current.cost = int(current.cost) + 1
+
+            for jump in path:
+
+                for hub, connection in current.connections:
+                    if hub.name == jump:
+                        if isinstance(hub.cost, float):
+                            hub.cost = int(hub.cost) + 1
+                        for _ in range(hub.cost - current.cost - 1):
+                            output.append("")
+
+                        if hub.zone == "restricted":
+                            hub.states.states[hub.cost] -= 1
+                            connection.states[hub.cost + 1] -= 1
+                            output.append(hub.name)
+                            output.append("")
+                        else:
+                            hub.states.states[hub.cost] -= 1
+                            connection.states[hub.cost] -= 1
+                            output.append(hub.name)
+                        current = hub
+
+            print("output:", output)
+            return output
+
+        for drone in range(1, self.drones + 1):#cas 0 drones ?
+            path = apply_path(find_best_path())
+
+            last_hub = self.start.name
+            for i, next_hub in enumerate(path[1:]):
+                if next_hub:
+
+                    if next_hub in self.restricted:
+                        movements[i] += f"D{drone}-{last_hub}-{next_hub} "
+                        movements[i + 1] += f"D{drone}-{next_hub} "
+                    else:
+                        movements[i] += f"D{drone}-{next_hub} "
+                    last_hub = next_hub
+
+            reset_costs()
+
+        for i in range(len(movements)):
+            movements[i] = movements[i].rstrip()
+        return movements
