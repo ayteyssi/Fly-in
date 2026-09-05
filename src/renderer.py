@@ -1,11 +1,16 @@
 from PySide6.QtWidgets import (
-    QApplication,
     QMainWindow,
     QSplitter,
     QTreeView,
     QGraphicsView,
     QFileSystemModel,
-    QGraphicsEllipseItem
+    QGraphicsEllipseItem,
+    QLabel
+)
+from PySide6.QtCore import (
+    Qt,
+    Signal,
+    QModelIndex
 )
 from PySide6.QtGui import (
     QColor,
@@ -17,25 +22,35 @@ from .engine import Engine
 
 
 class FileTree(QTreeView):
+    fileDoubleClicked = Signal(str)
 
     def __init__(self, path: str) -> None:
         super().__init__()
 
-        model = QFileSystemModel(self)
-        model.setRootPath(path)
+        self.file_model = QFileSystemModel(self)
+        self.file_model.setRootPath(path)
 
-        self.setModel(model)
+        self.setModel(self.file_model)
 
-        # Start at the filesystem root
         self.setRootIndex(
-            model.index(path)
+            self.file_model.index(path)
         )
 
         for column in range(1, 4):
             self.hideColumn(column)
         self.header().hide()
-        model.setNameFilters(["*.txt"])
-        model.setNameFilterDisables(False)
+        self.file_model.setNameFilters(["*.txt"])
+        self.file_model.setNameFilterDisables(False)
+
+        self.doubleClicked.connect(self._on_double_click)
+
+    def _on_double_click(self, index: QModelIndex) -> None:
+        path = self.file_model.filePath(index)
+
+        if self.file_model.isDir(index):
+            return
+
+        self.fileDoubleClicked.emit(path)
 
 
 class Drone():
@@ -97,19 +112,31 @@ class VisualizerWindow(QMainWindow):
     def __init__(self,
                  engine: Engine) -> None:
         super().__init__()
+        self.engine = engine
 
         self.setWindowTitle("Fly-in Visualizer")
         self.resize(1000, 700)
-        splitter = QSplitter()
-        self.setCentralWidget(splitter)
+        self.splitter = QSplitter()
+        self.setCentralWidget(self.splitter)
 
         self.file_tree = FileTree("./maps/")
-        splitter.addWidget(self.file_tree)
+        self.splitter.addWidget(self.file_tree)
 
-        try:
-            self.graph = Graph()#faire le tree pour que quand double click sur un file, ça trigger cette ligne
-        except ...:
+        self.label = QLabel()
+        self.label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.splitter.addWidget(self.label)
+        self.
+
+        self.file_tree.fileDoubleClicked.connect(self.load_map)
+
+        self.splitter.setSizes([250, 750])
+
+    def load_map(self, path: str) -> None:
+        self.label.setText("Loading map...")
+        result = self.engine.get_map(path)
+
+        if isinstance(result, str):
+            self.label.setText(result)
+
+        else:
             ...
-        splitter.addWidget()
-
-        splitter.setSizes([250, 750])
