@@ -3,17 +3,37 @@ from .zones import Hub, Connection, OptHub, Container
 
 
 class Solver:
+    """Find and apply paths for drones through a constrained map."""
 
     def __init__(self,
                  drones: int,
                  hubs: list[Hub],
                  connections: list[Connection]) -> None:
+        """Initialize a solver with the drones and map to solve.
+
+        Args: drones: Number of drones that must travel through the map.
+        hubs: Hubs composing the map.
+        connections: Connections between the hubs.
+        """
+
         self.drones = drones
         self.build_map(hubs, connections)
 
     def build_map(self,
                   hubs: list[Hub],
                   connections: list[Connection]) -> None:
+        """Build the optimized map used by the solving algorithm.
+
+        Blocked hubs and connections involving them are excluded from the
+        optimized map. Hub and connection capacities are represented by
+        containers that track their availability at each turn. Restricted
+        hubs are also recorded for special movement handling.
+
+        Args:
+            hubs: Hubs composing the input map.
+            connections: Connections between the input hubs.
+        """
+
         self.map: list[OptHub] = list()
         self.containers: list[Container] = list()
         self.restricted: set[str] = set()
@@ -60,6 +80,21 @@ class Solver:
             hub2.connections.append((hub1, new_container))
 
     def solve_map(self) -> list[str]:
+        """Calculate movement sequences for all drones.
+
+        Drones are routed one at a time using the currently available hub
+        and connection capacities. The algorithm accounts for blocked,
+        restricted, and priority hubs, as well as capacity constraints
+        across turns.
+
+        Returns: A list of strings containing the movements to perform on
+                 each turn. Each movement identifies a drone and its
+                 destination hub.
+
+        Raises: ValueError: If no available path from the start hub to the
+                end hub exists for a drone.
+        """
+
         if self.drones == 0:
             return list()
 
@@ -81,6 +116,7 @@ class Solver:
         def calculate_cost(current_hub: OptHub,
                            connection: Container,
                            next_hub: OptHub) -> int | float:
+            """Find the lowest-cost path from the start to the end hub."""
 
             current_turn = current_hub.cost
             if isinstance(current_turn, float):
@@ -117,7 +153,7 @@ class Solver:
             to_visit: list[OptHub] = [self.start]
             while to_visit:
                 cheapest = 0
-                for i, hub in enumerate(to_visit[1:]):
+                for i, hub in enumerate(to_visit[1:], start=1):
                     if hub.cost < to_visit[cheapest].cost:
                         cheapest = i
 
@@ -155,6 +191,21 @@ class Solver:
             return path
 
         def apply_path(path: list[str]) -> list[str]:
+            """Apply a path and update hub and connection capacities.
+
+            The path is applied to the current map state, accounting
+            for travel time, hub capacities, connection capacities, and
+            the special movement rules of restricted hubs.
+
+            Args:
+                path: Ordered list of hub names representing the path from
+                      the start hub to the end hub.
+
+            Returns: A list representing the path over successive turns.
+                     Empty strings indicate turns during which the drone
+                     is traveling between hubs without reaching a new hub.
+            """
+
             output: list[str] = [self.start.name]
 
             current = self.start

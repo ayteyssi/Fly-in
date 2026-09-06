@@ -5,6 +5,8 @@ from pydantic import ValidationError
 
 
 class MetadataFormat(StrEnum):
+    """Define the expected syntax for supported metadata fields."""
+
     hub = (
         "[metadata1=<value1> metadata2=<value2> ...]\n"
         "Possible metadatas:\n"
@@ -17,6 +19,8 @@ class MetadataFormat(StrEnum):
 
 
 class LineFormat(StrEnum):
+    """Define the expected syntax for supported map file line types."""
+
     nb_drones = "nb_drones: <integer>"
     start_hub = "start_hub: <name> <x> <y> [metadata]"
     end_hub = "end_hub: <name> <x> <y> [metadata]"
@@ -33,18 +37,42 @@ class LineFormat(StrEnum):
 
 
 class ParsingError(Exception):
+    """Represent an error encountered while parsing a map file.
+
+    Args:
+        msg: Description of the parsing error.
+        line: Line number where the error occurred.
+        expected_format: Expected syntax for the invalid line or metadata,
+                         if applicable.
+    """
+
     def __init__(self,
                  msg: str,
                  line: int,
                  expected_format: LineFormat | MetadataFormat | None) -> None:
+        super().__init__(msg)
         self.msg = msg
         self.line = line
         self.expected_format = expected_format
 
 
 class Parser:
+    """Parse drone counts, hubs, connections, and metadata from map files."""
+
     @staticmethod
     def set_drones(file: TextIO) -> tuple[int, int]:
+        """Parse the number of drones from the first valid line in a file.
+
+        Args:
+            file: Text stream containing the map definition.
+
+        Returns: A tuple containing the number of drones and the line number
+                 where the drone count was found.
+
+        Raises:
+            ParsingError: If the drone count has an invalid format or value.
+            ValueError: If no valid drone count line is found.
+        """
         for i, line in enumerate(file):
             i += 1
             line = line.split('#')[0]
@@ -75,6 +103,21 @@ class Parser:
     @staticmethod
     def build_map(file: TextIO, seen_line: int
                   ) -> tuple[list[Hub], list[Connection]]:
+        """Parse hubs and connections from a map file.
+
+        Args:
+            file: Text stream containing the map definition.
+            seen_line: Number of the last line already processed by set_drones.
+
+        Returns: A tuple containing the parsed hubs and connections.
+
+        Raises:
+            ParsingError: If a line contains invalid syntax, metadata,
+                          coordinates, hub names, or connections.
+            ValueError: If the map does not contain exactly one start hub
+                        and one end hub.
+        """
+
         coordinates: set[tuple[int, int]] = set()
         names: set[str] = set()
         hubs: list[Hub] = list()
@@ -240,7 +283,8 @@ class Parser:
             def check_metadata_double_set() -> None:
                 if splitted_metadata[0] in result.keys():
                     raise ParsingError("Bad format for metadatas, "
-                                       f"{splitted_metadata[0]} has been set 2 times",
+                                       f"{splitted_metadata[0]} has been "
+                                       "set 2 times",
                                        i, None)
 
             if len(metadatas) == 0:

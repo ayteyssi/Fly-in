@@ -11,7 +11,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QHBoxLayout,
     QToolButton,
-    QWidget
+    QWidget,
+    QGraphicsSimpleTextItem
 )
 from PySide6.QtCore import (
     Qt,
@@ -20,13 +21,15 @@ from PySide6.QtCore import (
     QPointF,
     QObject,
     Property,
-    QPropertyAnimation
+    QPropertyAnimation,
+    QTimer
 )
 from PySide6.QtGui import (
     QColor,
     QPainter,
     QWheelEvent,
-    QPen
+    QPen,
+    QFont
 )
 from matplotlib.colors import to_hex
 from .zones import Hub, Connection
@@ -114,18 +117,22 @@ class Link(QGraphicsLineItem):
 class DroneAnimator(QObject):
 
     def __init__(self, drone: QGraphicsEllipseItem) -> None:
-        super().__init__(None)
+        super().__init__()
+
         self.item = drone
         self._pos = drone.pos()
-        self.queue: list[QPropertyAnimation] = list()
-        self.current_animation = None
+
+        self.queue: list[QPropertyAnimation] = []
+        self.current_animation: QPropertyAnimation | None = None
 
     def get_pos(self) -> QPointF:
         return self._pos
 
     def set_pos(self, pos: QPointF) -> None:
         self._pos = pos
-        self.item.setPos(pos)
+
+        if self.item is not None:
+            self.item.setPos(pos)
 
     pos = Property(QPointF, get_pos, set_pos)
 
@@ -157,7 +164,23 @@ class DroneAnimator(QObject):
         animation.start()
 
     def stop_animations(self) -> None:
-        self.queue = list()
+        if self.current_animation is not None:
+            animation = self.current_animation
+            self.current_animation = None
+
+            try:
+                animation.finished.disconnect(self.start_next)
+            except (RuntimeError, TypeError):
+                pass
+
+            animation.stop()
+            animation.deleteLater()
+
+        for animation in self.queue:
+            animation.stop()
+            animation.deleteLater()
+
+        self.queue.clear()
 
 
 class Drone(QGraphicsEllipseItem):
@@ -168,6 +191,7 @@ class Drone(QGraphicsEllipseItem):
 
         self.id = id
         self.path: list[QPointF] = [start.center]
+        self.index = 0
 
         self.setBrush(QColor("#ffffff"))
         self.setPen(QPen(QColor("#222222")))
@@ -175,6 +199,20 @@ class Drone(QGraphicsEllipseItem):
         self.setZValue(1)
 
         self.setPos(start.center)
+
+        self.id_label = QGraphicsSimpleTextItem(id, self)
+        self.id_label.setBrush(QColor("#222222"))
+
+        font = QFont()
+        font.setPointSize(7)
+        font.setBold(True)
+        self.id_label.setFont(font)
+
+        text_rect = self.id_label.boundingRect()
+        self.id_label.setPos(
+            -text_rect.width() / 2,
+            -text_rect.height() / 2
+        )
 
         self.animator = DroneAnimator(self)
 
@@ -190,11 +228,15 @@ class Drone(QGraphicsEllipseItem):
 
 class Graph(QGraphicsView):
 
-    def __init__(self,
-                 drones: int,
-                 hubs: list[Hub],
-                 connections: list[Connection],
-                 movements: list[str]) -> None:
+    simulation_finished = Signal()
+
+    def __init__(
+        self,
+        drones: int,
+        hubs: list[Hub],
+        connections: list[Connection],
+        movements: list[str]
+    ) -> None:
         super().__init__()
 
         self.graphics_scene = QGraphicsScene(self)
@@ -206,12 +248,20 @@ class Graph(QGraphicsView):
         self.build_map(hubs, connections)
         self.set_drones(drones)
 
+        self.simulation_timer = QTimer(self)
+        self.simulation_timer.setInterval(200)
+        self.simulation_timer.timeout.connect(self.simulation_step)
+
+        self.simulation_running = False
+
         self.setTransformationAnchor(
             QGraphicsView.ViewportAnchor.AnchorUnderMouse
         )
 
-        self.fitInView(self.graphics_scene.itemsBoundingRect(),
-                       Qt.AspectRatioMode.KeepAspectRatio)
+        self.fitInView(
+            self.graphics_scene.itemsBoundingRect(),
+            Qt.AspectRatioMode.KeepAspectRatio
+        )
 
         self.zoom = 1.0
 
@@ -307,13 +357,48 @@ class Graph(QGraphicsView):
             for drone in self.drones.values():
                 drone.go_at_turn(self.actual_turn)
 
+    def simulation_step(self) -> None:
+        if not self.simulation_running:
+            return
+
+        if self.actual_turn >= len(self.solution):
+            self.simulation_timer.stop()
+            self.simulation_running = False
+            self.simulation_finished.emit()
+            return
+
+        self.move_forward()
+
     def run_simulation(self) -> None:
-        for _ in range(self.actual_turn, len(self.solution)):
-            self.move_forward()
+        if self.actual_turn >= len(self.solution):
+            return
+
+        self.simulation_running = True
+
+        if not self.simulation_timer.isActive():
+            self.simulation_timer.start()
+
+    def pause_simulation(self) -> None:
+        self.simulation_running = False
+        self.simulation_timer.stop()
 
     def stop_simulation(self) -> None:
+        self.simulation_running = False
+        self.simulation_timer.stop()
+
         for drone in self.drones.values():
             drone.animator.stop_animations()
+
+    def reset_simulation(self) -> None:
+        self.simulation_running = False
+        self.simulation_timer.stop()
+
+        for drone in self.drones.values():
+            drone.animator.stop_animations()
+            drone.setPos(drone.path[0])
+            drone.animator._pos = drone.path[0]
+
+        self.actual_turn = 0
 
 
 class VisualizerWindow(QMainWindow):
@@ -343,30 +428,29 @@ class VisualizerWindow(QMainWindow):
 
     def load_map(self, path: str) -> None:
         if self.graph_is_active:
-            self.replace_widget(self.graph_window, self.label)
+            self.graph.stop_simulation()
+
+            self.play_button.setChecked(False)
+            self.play_button.setText("▶")
+
+            old_window = self.graph_window
             self.graph_is_active = False
 
+            self.splitter.replaceWidget(1, self.label)
+            old_window.deleteLater()
+
         self.label.setText("Loading map...")
+
         result = self.engine.get_map(path)
 
         if isinstance(result, str):
             self.label.setText(result)
+            return
 
-        else:
-            self.graph_window: QWidget = self.setup_graph_window(result)
-            self.replace_widget(self.label, self.graph_window)
-            self.graph_is_active = True
+        self.graph_window = self.setup_graph_window(result)
+        self.splitter.replaceWidget(1, self.graph_window)
 
-    def replace_widget(self,
-                       actual: QLabel | QWidget,
-                       new: QLabel | QWidget) -> None:
-        sizes = self.splitter.sizes()
-        actual.setParent(None)
-        if isinstance(actual, Graph):
-            actual.deleteLater()
-
-        self.splitter.insertWidget(1, new)
-        self.splitter.setSizes(sizes)
+        self.graph_is_active = True
 
     def setup_graph_window(self,
                            params: tuple[int,
@@ -379,6 +463,7 @@ class VisualizerWindow(QMainWindow):
         graph_layout.setContentsMargins(10, 10, 10, 10)
 
         self.graph = Graph(*params)
+        self.graph.simulation_finished.connect(self._simulation_finished)
         graph_layout.addWidget(self.graph)
 
         buttons = QHBoxLayout()
@@ -393,12 +478,17 @@ class VisualizerWindow(QMainWindow):
         step_forward_button.setText("▶|")
         step_forward_button.clicked.connect(self.graph.move_forward)
 
+        reset_button = QToolButton()
+        reset_button.setText("↻")
+        reset_button.clicked.connect(self.reset_simulation)
+
         self.play_button = QToolButton()
         self.play_button.setText("▶")
         self.play_button.setCheckable(True)
         self.play_button.clicked.connect(self.toggle_play)
 
         for button in (
+                reset_button,
                 step_back_button,
                 self.play_button,
                 step_forward_button):
@@ -410,9 +500,19 @@ class VisualizerWindow(QMainWindow):
         return graph_container
 
     def toggle_play(self) -> None:
-        self.play_button.setText("⏸" if self.play_button.isChecked() else "▶")
-
         if self.play_button.isChecked():
+            self.play_button.setText("⏸")
             self.graph.run_simulation()
         else:
-            self.graph.stop_simulation()
+            self.play_button.setText("▶")
+            self.graph.pause_simulation()
+
+    def _simulation_finished(self) -> None:
+        self.play_button.setChecked(False)
+        self.play_button.setText("▶")
+
+    def reset_simulation(self) -> None:
+        self.graph.reset_simulation()
+
+        self.play_button.setChecked(False)
+        self.play_button.setText("▶")
