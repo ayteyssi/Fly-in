@@ -1,5 +1,5 @@
-from .zones import Hub, Connection, OptHub, Container
 from math import inf
+from .zones import Hub, Connection, OptHub, Container
 
 
 class Solver:
@@ -92,14 +92,16 @@ class Solver:
                     add_turn()
 
                 if connection.states[current_turn] > 0:
-                    if next_hub.zone == "restricted":
+                    if next_hub.name in self.restricted:
                         if current_turn + 1 >= turn_count:
                             add_turn()
-                        if next_hub.states.states[current_turn + 1] > 0:
+                        if (next_hub.states.states[current_turn] > 0
+                                or next_hub.end is True):
                             current_turn += 1
                             break
                     else:
-                        if next_hub.states.states[current_turn] > 0:
+                        if (next_hub.states.states[current_turn] > 0
+                                or next_hub.end is True):
                             break
 
                 current_turn += 1
@@ -113,7 +115,7 @@ class Solver:
 
             visited: set[str] = set()
             to_visit: list[OptHub] = [self.start]
-            while True:
+            while to_visit:
                 cheapest = 0
                 for i, hub in enumerate(to_visit[1:]):
                     if hub.cost < to_visit[cheapest].cost:
@@ -132,6 +134,9 @@ class Solver:
                 visited.add(current.name)
                 if current.end is True:
                     break
+
+            if current.end is False:
+                raise ValueError("[ERROR] No available path to end")
 
             path: list[str] = [current.name]
             while current.cost != 0:
@@ -156,21 +161,25 @@ class Solver:
             if isinstance(current.cost, float):
                 current.cost = int(current.cost) + 1
 
-            for jump in path:
+            for jump in path[1:]:
 
                 for hub, connection in current.connections:
                     if hub.name == jump:
                         if isinstance(hub.cost, float):
                             hub.cost = int(hub.cost) + 1
-                        for _ in range(hub.cost - current.cost - 1):
+                        for i in range(1, hub.cost - current.cost):
                             output.append("")
+                            current.states.states[current.cost + i] -= 1
 
                         if hub.name in self.restricted:
-                            hub.states.states[hub.cost] -= 1
+                            if hub.end is False:
+                                hub.states.states[hub.cost] -= 1
+                                current.states.states[hub.cost - 1] += 1
                             connection.states[hub.cost - 1] -= 1
                             output.append(hub.name)
                         else:
-                            hub.states.states[hub.cost] -= 1
+                            if hub.end is False:
+                                hub.states.states[hub.cost] -= 1
                             connection.states[hub.cost] -= 1
                             output.append(hub.name)
                         current = hub

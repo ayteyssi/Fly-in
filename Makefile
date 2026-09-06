@@ -2,8 +2,6 @@ VENV = .venv
 
 PYTHON := ${VENV}/bin/python3
 
-ARGS ?= "./maps/challenger/01_the_impossible_dream.txt"
-
 check_uv:
 	@command -v uv >/dev/null 2>&1 || { \
 		echo "Error: uv is not installed."; \
@@ -15,10 +13,10 @@ install: check_uv
 	uv sync
 
 run: check_uv ${VENV}
-	uv run ${PYTHON} -m src ${ARGS}
+	uv run ${PYTHON} -m src
 
 debug: check_uv ${VENV}
-	uv run python -m pdb src ${ARGS}
+	uv run python -m pdb src
 
 clean:
 	@rm -rf src/*cache* llm_sdk/llm_sdk/*cache* .*cache*

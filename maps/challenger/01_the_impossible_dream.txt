@@ -64,7 +64,7 @@ hub: priority_dead2 12 -1 [color=black]
 
 # === LAYER 4: The Convergence Hell ===
 # Multiple restricted paths that must merge
-hub: conv_restricted1 13 2 [zone=restricted color=darkred max_drones=0]
+hub: conv_restricted1 13 2 [zone=restricted color=darkred max_drones=1]
 hub: conv_restricted2 14 2 [zone=restricted color=darkred max_drones=1]
 hub: conv_restricted3 15 2 [zone=restricted color=darkred max_drones=1]
 
