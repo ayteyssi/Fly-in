@@ -321,7 +321,7 @@ class Graph(QGraphicsView):
         self.drones: dict[str, Drone] = dict()
         self.actual_turn = 0
 
-        for i in range(1, drones + 1):
+        for i in range(drones, 0, -1):
             new_drone = Drone(f"D{i}", self.start)
             self.drones[f"D{i}"] = new_drone
             self.graphics_scene.addItem(new_drone)

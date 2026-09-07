@@ -84,30 +84,59 @@ make clean
 
 ## Algorithm & Implementation Strategy
 
-<!--
-TODO (required section): Detailed description of your algorithm choices and implementation strategy.
-Suggested points to cover:
-- Which pathfinding algorithm(s) you implemented and why (e.g., BFS/Dijkstra/A* variant,
-  since networkx/graphlib and similar libraries are forbidden)
-- How you modeled the graph in an object-oriented way (classes for Zone, Connection, Drone, Simulation, etc.)
-- How you handle simultaneous movement, turn scheduling, and conflict/deadlock avoidance
-- How you account for zone types (normal/restricted/priority/blocked) and their movement costs
-- How you enforce zone capacity (max_drones) and connection capacity (max_link_capacity)
-- How multi-turn movement into restricted zones is handled (drone "in flight" on a connection)
-- Time/space complexity of your approach
-- Whether paths are recomputed or cached, and how that affects performance
--->
+### Algorithm choice
+
+The algorithm used to calculate the path of each drone is a **Dijkstra**. It's a very common choice for graph traversal algorithms. And since **A*** algorithm is diffcult to apply in this project, Dijkstra is an obvious choice. It is ran for **each drone** individualy, each drone taking into account the previous calculated drone's path. Running the algorithm for each drone was important for drone's path optimization. Because depending on paths of other drones, multiple paths can be implied to reach destination in the less possible turns.
+
+This algorithm works by calculating the *cost* of each `hub` in the graph. In our case, the cost is the number of turn needed to access a `hub`. This cost is calculated by looking at how many drone there is on the `hub` we are looking at at each turn of the simulation and doing the same for the connection. Once we have these informations, we can calculate the *cost* which also will depend on the `hub`'s zone type.
+
+Speaking of which **zone types**. Dealing with them was pretty simple. `Blocked` hubs are just ignored, and the algorithm does not even know they exist. `Restricted` hubs are calculated the same way as the others, but taking into account that the drone will need to stop one turn on the connection, and **need** to reach the `hub` after that. And `piority` and `normal` hubs have the same virtual cost. But when we need to choose between multiple hubs with the same *cost*, the priority one(s) will be prefered.
+
+### Complexity
+
+---
+
+#### Time complexity
+
+> *O(D(V+E)log(V))*
+
+---
+
+#### Space complexity
+
+> *O(V+E)*
+
+---
+
+With:
+- D: Number of drone
+- V: Number of hubs
+- E: Number of connections
+
 
 ## Visual Representation
 
-<!--
-TODO (required section): Documentation of the visual representation features and how they
-enhance the user experience.
-Suggested points to cover:
-- Whether you implemented colored terminal output, a graphical interface, or both
-- What information is shown (zone states, drone positions, colors from the map file, etc.)
-- How it helps a reader understand the simulation as it runs
--->
+To represent this project, I chose to use **PySide6** (with Qt). This library is perfect for creating **simple applications** and **rendering graphs**.
+
+Also the logs are still printed in the terminal, with the name of the map on top of each log sequence.
+
+### How to use the GUI
+
+---
+
+#### Select a map
+
+Select a map to render in the file tree system on the left side. The directory showed is the `maps` directory of the project, and only `*.txt` files can be selected.
+
+---
+
+#### Run the simulation
+
+Use the **play/pause** button at the bottom of the application to run the simulation.
+
+You can as well see what's happening turn-by-turn by clicking the `|◀` and `▶|` buttons.
+
+Reset/go to the start of the simulation by clicking the `↻` button
 
 ## Map File Format
 
