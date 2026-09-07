@@ -9,7 +9,7 @@ class Engine:
 
     def start_app(self) -> None:
         """Start the application and display the visualizer window."""
-        from .renderer import VisualizerWindow
+        from .gui.renderer import VisualizerWindow
         self.app = QApplication()
 
         self.window = VisualizerWindow(self)

@@ -19,7 +19,7 @@ debug: check_uv ${VENV}
 	uv run python -m pdb src
 
 clean:
-	@rm -rf src/*cache* llm_sdk/llm_sdk/*cache* .*cache*
+	@rm -rf src/*cache* llm_sdk/llm_sdk/*cache* .*cache* src/gui/*cache*
 
 fclean: clean
 	rm -rf .venv
