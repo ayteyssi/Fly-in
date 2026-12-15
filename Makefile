@@ -27,3 +27,5 @@ fclean: clean
 lint:
 	mypy src --warn-return-any --warn-unused-ignores --ignore-missing-imports --disallow-untyped-defs --check-untyped-defs
 	flake8 src
+
+.PHONY: check_uv install run debug clean fclean lint
