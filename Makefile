@@ -22,7 +22,7 @@ clean:
 	@rm -rf src/*cache* llm_sdk/llm_sdk/*cache* .*cache* src/gui/*cache*
 
 fclean: clean
-	rm -rf .venv
+	rm -rf ${VENV}
 
 lint:
 	mypy src --warn-return-any --warn-unused-ignores --ignore-missing-imports --disallow-untyped-defs --check-untyped-defs
